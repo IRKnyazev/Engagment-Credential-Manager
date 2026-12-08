@@ -368,7 +368,127 @@
     {"type": "basic", "tags": ["workflow"],
      "front": "Two commands that together plan your next move after a compromise?",
      "back": "<code>cm where --valid</code> (every foothold) then <code>cm where --admin</code> (where you're already admin).",
-     "extra": "Valid shows reach; admin shows the boxes you own outright."}
+     "extra": "Valid shows reach; admin shows the boxes you own outright."},
+
+    {"type": "basic", "tags": ["scenario", "atomic"],
+     "front": "<b>Scenario.</b> An anonymous RID-brute gave you a list of domain users but no passwords yet. How do you record one, flagging it as AS-REP-roastable?",
+     "back": "<pre>cm add user 'north.sevenkingdoms.local\\brandon.stark' \\\n  --desc 'DONT_REQ_PREAUTH -&gt; AS-REP roastable'</pre>",
+     "extra": "<code>add user</code> = an identity with no secret; <code>--desc</code> labels it. (Lab 01, step 1.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros"],
+     "front": "<b>Scenario.</b> GetNPUsers gave you a <code>$krb5asrep$</code> hash for <code>brandon.stark</code>. How do you store it?",
+     "back": "<pre>cm cred 'north.sevenkingdoms.local\\brandon.stark' \\\n  --hash kerberos_asrep:'$krb5asrep$...' --src 'GetNPUsers'</pre>",
+     "extra": "For a whole file of roast hashes use <code>cm import asrep &lt;file&gt;</code> instead. (Lab 01, step 2.)"},
+
+    {"type": "basic", "tags": ["scenario", "exports"],
+     "front": "<b>Scenario.</b> You want to crack those AS-REP hashes. How do you get them out of cm with the right hashcat mode?",
+     "back": "<code>cm export hashes --type kerberos_asrep &gt; asrep.hash</code>",
+     "extra": "Hashes go to the file (stdout); the hint <code>hashcat -m 18200 | john --format=krb5asrep</code> goes to stderr. (Lab 01, step 3.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros"],
+     "front": "<b>Scenario.</b> hashcat finished and wrote the cracked passwords to its potfile. How do you pull them back into cm?",
+     "back": "<code>cm cracked --from ~/.local/share/hashcat/hashcat.potfile</code>",
+     "extra": "Matches by hash value, idempotent, and the plaintext propagates to every owner of that hash. (Lab 01, step 4.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros"],
+     "front": "<b>Scenario.</b> You confirmed brandon's cracked password logs into the DC <code>winterfell</code> over SMB (low-priv). Record it?",
+     "back": "<code>cm works 'north.sevenkingdoms.local\\brandon.stark' --at winterfell --proto smb --priv user</code>",
+     "extra": "<code>works</code> makes a <code>valid</code> access and links ownership. (Lab 01, step 5.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros"],
+     "front": "<b>Scenario.</b> With brandon's foothold you Kerberoasted <code>sql_svc</code> (a <code>$krb5tgs$</code> hash). Record it?",
+     "back": "<pre>cm cred 'north.sevenkingdoms.local\\sql_svc' \\\n  --hash kerberos_tgs:'$krb5tgs$...' --src 'GetUserSPNs via brandon.stark'</pre>",
+     "extra": "Bulk alternative: <code>cm import kerberoast &lt;file&gt;</code>. (Lab 01, step 6.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros"],
+     "front": "<b>Scenario.</b> <code>sql_svc</code>'s cracked password logs into MSSQL on <code>castelblack:1433</code> as sysadmin. Record the win?",
+     "back": "<code>cm works 'north.sevenkingdoms.local\\sql_svc' --at castelblack:1433 --proto mssql --priv 'sysadmin (xp_cmdshell)'</code>",
+     "extra": "A <code>host:port</code> target makes it service-scoped; <code>--priv</code> is free text. (Lab 01, step 7.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros"],
+     "front": "<b>Scenario.</b> Reuse spray: sql_svc's password <b>worked</b> for <code>jon.snow</code>. Record it reusing the password already in the DB (no duplicate)?",
+     "back": "<code>cm works 'north.sevenkingdoms.local\\jon.snow' --at winterfell --proto smb --secret 'plaintext:Password123!'</code>",
+     "extra": "<code>--secret type:value</code> points at the existing secret row. (Lab 01, step 8.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros", "concepts"],
+     "front": "<b>Scenario.</b> Same spray: the password <b>failed</b> for <code>samwell.tarly</code>. How do you record the miss so you never re-spray it (lockout risk)?",
+     "back": "<code>cm fail 'north.sevenkingdoms.local\\samwell.tarly' --at winterfell --proto smb --secret 'plaintext:Password123!'</code>",
+     "extra": "<code>fail</code> logs an invalid access with no ownership link — excluded from <code>export pairs</code>. (Lab 01, step 8.)"},
+
+    {"type": "basic", "tags": ["scenario", "importers"],
+     "front": "<b>Scenario.</b> xp_cmdshell gave you SYSTEM on <code>castelblack</code> and you dumped the local SAM. How do you import it?",
+     "back": "<code>cm import samdump --host castelblack castelblack_sam.txt</code>",
+     "extra": "<code>--host</code> &rarr; local accounts. (Lab 01, step 9.)"},
+
+    {"type": "basic", "tags": ["scenario", "importers"],
+     "front": "<b>Scenario.</b> You ran DCSync and have the NTDS dump. How do you import it as <i>domain</i> accounts?",
+     "back": "<code>cm import samdump --domain north.sevenkingdoms.local winterfell_ntds.txt</code>",
+     "extra": "<code>--domain</code> &rarr; domain accounts; folds into users you already recorded. (Lab 01, step 10.)"},
+
+    {"type": "basic", "tags": ["scenario", "queries"],
+     "front": "<b>Scenario.</b> You need the lateral-movement view — every login you've actually confirmed. What do you run?",
+     "back": "<code>cm where --valid</code>",
+     "extra": "Then <code>cm where --admin</code> to narrow to where you're already admin. (Lab 01 / Lab 03 review.)"},
+
+    {"type": "basic", "tags": ["scenario", "exports"],
+     "front": "<b>Scenario.</b> You want a pass-the-hash spray list of <code>user:nthash</code> (incl. krbtgt for a golden ticket). What do you run?",
+     "back": "<code>cm export pairs --type ntlm</code>",
+     "extra": "Superseded links are excluded. (Lab 01 review.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros", "secrets"],
+     "front": "<b>Scenario.</b> Child&rarr;parent: you forged an inter-realm TGT impersonating the forest-root Administrator, saved as <code>ea.kirbi</code> (expires tonight). How do you store it on the principal it impersonates?",
+     "back": "<pre>cm cred 'sevenkingdoms.local\\Administrator' \\\n  --ticket ea.kirbi --expires '2026-11-03 20:00' --src 'forged inter-realm TGT'</pre>",
+     "extra": "A ticket is a first-class blob secret; reconstitute it later with <code>cm export key</code>. (Lab 02, step 2.)"},
+
+    {"type": "basic", "tags": ["scenario", "atomic", "concepts"],
+     "front": "<b>Scenario.</b> The blue team rotated <code>tywin.lannister</code>'s password mid-test. Stop spraying the dead one but keep the record. What do you run?",
+     "back": "<code>cm supersede 'sevenkingdoms.local\\tywin.lannister' --secret '#10'</code>",
+     "extra": "It drops from <code>export pairs</code> but stays in <code>cm ls</code> tagged <code>[superseded]</code>. (Lab 02, step 7.)"},
+
+    {"type": "basic", "tags": ["scenario", "queries"],
+     "front": "<b>Scenario.</b> Your forest DB has 3 domains and you want to see just the <code>essos.local</code> identities. What do you run?",
+     "back": "<code>cm users --domain essos.local</code> &nbsp;(or <code>cm ls --domain essos.local</code> for the full view)",
+     "extra": "One DB holds the whole forest; the realm keeps domains apart. (Lab 02.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros"],
+     "front": "<b>Scenario.</b> Assumed-breach engagement: the client handed you a low-priv domain credential. Record it and prove it logs in?",
+     "back": "<pre>cm cred 'arasaka.corp\\david.martinez' --pass 'Samurai2077!' --src 'assumed-breach cred'\ncm works 'arasaka.corp\\david.martinez' --at arasaka-dc01 --proto smb --priv user</pre>",
+     "extra": "(Lab 03, step 1.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros", "concepts"],
+     "front": "<b>Scenario.</b> You have GenericAll over <code>goro.takemura</code> and force-changed his password. How do you record a password <i>you set</i>?",
+     "back": "<pre>cm reset 'arasaka.corp\\goro.takemura' --pass 'Claude_Reset_2026!' \\\n  --src 'ForceChangePassword (GenericAll)'</pre>",
+     "extra": "<code>reset</code> supersedes any old secret and records yours as <code>introduced</code> — the revert list. (Lab 03, step 3.)"},
+
+    {"type": "basic", "tags": ["scenario", "importers"],
+     "front": "<b>Scenario.</b> You ran a NetExec sweep and saved the console output. How do you import the successful logins?",
+     "back": "<code>cm import nxc spray.nxc</code>",
+     "extra": "Only <code>[+]</code> hits; <code>(Pwn3d!)</code>&rarr;admin; and it auto-links each box's IP&harr;hostname. (Lab 03, step 5.)"},
+
+    {"type": "basic", "tags": ["scenario", "atomic"],
+     "front": "<b>Scenario.</b> Responder logged <code>NIGHT-CITY-WS\\localadmin</code> (filed as a domain) and nxc saw the local <code>localadmin@10.10.10.20</code> — same account, two realms. How do you reconcile them?",
+     "back": "<code>cm merge 'NIGHT-CITY-WS\\localadmin' 'localadmin@10.10.10.20'</code>",
+     "extra": "<code>merge SOURCE DEST</code>: source folded in and deleted. The realm mistake aliases don't fix. (Lab 03, step 6.)"},
+
+    {"type": "basic", "tags": ["scenario", "macros", "atomic"],
+     "front": "<b>Scenario.</b> Certipy (ESC1) minted a passphrase-protected PFX for domain admin <code>hanako.arasaka</code>. Store the cert and link its passphrase?",
+     "back": "<pre>cm cred 'arasaka.corp\\hanako.arasaka' --pfx hanako.pfx --src 'Certipy ESC1'\ncm unlock --pfx '#9' --passphrase 'certipy'</pre>",
+     "extra": "The passphrase links to the key (<code>unlocks</code>), not a login. (Lab 03, step 7.)"},
+
+    {"type": "basic", "tags": ["scenario", "exports", "concepts"],
+     "front": "<b>Scenario.</b> End of engagement: the client needs the list of every credential <i>you</i> introduced, to revert. What do you run?",
+     "back": "<code>cm export pairs --introduced</code>",
+     "extra": "Only origin=introduced pairs (e.g. the goro reset). (Lab 03, step 9.)"},
+
+    {"type": "basic", "tags": ["scenario", "aliases"],
+     "front": "<b>Scenario.</b> You'll import SAM by hostname <code>night-city-ws</code> but nxc data by IP <code>10.10.10.20</code>, and want them to stay one host. What do you run first?",
+     "back": "<code>cm add host night-city-ws --alias 10.10.10.20</code>",
+     "extra": "nxc auto-links the pair itself; declare it when another source only gives one name. (Lab 03.)"},
+
+    {"type": "basic", "tags": ["scenario", "workflow"],
+     "front": "<b>Scenario.</b> You landed a bind shell as <code>dave</code> on a box but don't know his password. What do you record?",
+     "back": "<code>cm add user dave@192.168.214.220 --desc 'bind shell; password unknown'</code>",
+     "extra": "Record the principal now; attach a secret later when you crack/find it."}
 
   ]
 }
