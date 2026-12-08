@@ -1,0 +1,374 @@
+{
+  "deck": "cm — credential manager",
+  "_comment": "Source of truth for the cm Anki deck. Edit here, then run `python3 anki/build.py` to regenerate cm.apkg. type is 'basic' (front/back/extra) or 'cloze' (text/extra; use {{c1::...}}). Fields may contain HTML (<code>, <pre>).",
+  "notes": [
+
+    {"type": "basic", "tags": ["model"],
+     "front": "What is <code>cm</code>, in one sentence?",
+     "back": "A single-file, stdlib-only CLI that tracks the usernames, passwords, hashes, keys and tickets found during one engagement — and <b>what you've done with them</b> (found where, works where, admin where).",
+     "extra": "It is a <b>ledger / source of truth</b>, not an exploitation tool. One SQLite DB per engagement."},
+
+    {"type": "basic", "tags": ["model", "config"],
+     "front": "Where does cm store its data, and how do you point it at a DB?",
+     "back": "One SQLite file per engagement. Path resolution: <code>--db PATH</code> &rarr; <code>$CM_DB</code> &rarr; default <code>./engagement.db</code>.",
+     "extra": "<pre>export CM_DB=~/engagements/corp/engagement.db\ncm init</pre>Set <code>CM_DB</code> once per engagement so every command hits the same file."},
+
+    {"type": "basic", "tags": ["model"],
+     "front": "cm's data model has two nouns. What are they?",
+     "back": "<b>identities</b> (a WHO — a username in a realm) and <b>secrets</b> (a WHAT — a password / hash / key-blob / ticket).",
+     "extra": "Everything else (ownership, logins, provenance, crack links) is an edge connecting these two."},
+
+    {"type": "basic", "tags": ["model", "concepts"],
+     "front": "A secret is unique by what? Why does that matter?",
+     "back": "Unique by <code>(type, value)</code> — the same hash found on ten hosts is <b>one</b> row with ten owners.",
+     "extra": "Crack it <b>once</b> and the plaintext propagates to every owner. Dedup is the spine of the whole tool."},
+
+    {"type": "basic", "tags": ["model", "concepts"],
+     "front": "What is the difference between <i>ownership</i> and an <i>access</i> in cm?",
+     "back": "Ownership = this identity has/uses this secret. Access = a proven <b>login</b> of (identity+secret) against a host/service, with a status and privilege.",
+     "extra": "Having a credential is not the same as it logging in somewhere. They are separate tables for a reason (next card)."},
+
+    {"type": "basic", "tags": ["model", "concepts"],
+     "front": "True or false: cracking a hash records that you can log in with it.",
+     "back": "<b>False.</b> Cracking links the plaintext (and propagates it) but creates <b>no</b> access. A <code>valid</code> access comes only from <code>cm works</code>.",
+     "extra": "\"Cracked &ne; verified.\" You still have to prove the login."},
+
+    {"type": "basic", "tags": ["model"],
+     "front": "Every identity lives in a <i>realm</i>. What are the four realm kinds?",
+     "back": "<b>domain</b>, <b>host</b>, <b>service</b>, or <b>unknown</b>.",
+     "extra": "The realm is what tells a domain <code>CORP\\sam</code> apart from a local <code>sam@HOST</code> — different principals, maybe different passwords."},
+
+    {"type": "basic", "tags": ["model", "concepts"],
+     "front": "cm's golden rule: record only what you ___?",
+     "back": "Record only what you <b>actually know</b>; fill the gaps later.",
+     "extra": "Know who, not the secret &rarr; <code>add user</code>. Know a secret, not whose &rarr; <code>add secret</code> (loose). Know both &rarr; <code>cred</code>."},
+
+    {"type": "basic", "tags": ["model"],
+     "front": "Do you have to create hosts / domains / services before referencing them?",
+     "back": "No. Places are <b>auto-created</b> the moment you reference them (the macro commands upsert everything they touch).",
+     "extra": "<code>cm cred bob@10.0.0.9 --pass x</code> creates the host, the identity, the secret and the link in one go."},
+
+    {"type": "basic", "tags": ["model"],
+     "front": "Why do the everyday commands print lines like <code>+ host</code> / <code>+ user</code> / <code>+ link</code>?",
+     "back": "They are <b>teaching echoes</b>: the macro shows the atomic steps it ran, so you learn the model. Silence them with <code>-q</code>.",
+     "extra": "Echoes are buffered and flushed only after a successful commit — the console never claims a write the DB didn't keep."},
+
+    {"type": "cloze", "tags": ["grammar"],
+     "text": "Identity grammar: <code>{{c1::DOMAIN\\user}}</code> = a <b>domain</b> account.",
+     "extra": "e.g. <code>CORP\\jsmith</code> or <code>corp.local\\jsmith</code>. The backslash means a Windows domain logon."},
+
+    {"type": "cloze", "tags": ["grammar"],
+     "text": "Identity grammar: <code>{{c1::user@host}}</code> = a <b>host-local</b> account.",
+     "extra": "e.g. <code>sam@10.0.0.5</code> or <code>sam@WS01</code>. The unambiguous local-account form."},
+
+    {"type": "cloze", "tags": ["grammar"],
+     "text": "Identity grammar: <code>{{c1::user@host:port}}</code> = an account in a <b>service</b> on that host:port.",
+     "extra": "e.g. <code>sa@10.0.0.9:1433</code> &rarr; a service-scoped identity."},
+
+    {"type": "cloze", "tags": ["grammar"],
+     "text": "A bare token with no <code>\\</code> and no <code>@</code>, e.g. <code>bob</code>, lands in realm <code>{{c1::unknown}}</code> (cm warns you to pass <code>--realm</code>).",
+     "extra": "Usually not what you want — pin the realm so the identity dedupes correctly."},
+
+    {"type": "basic", "tags": ["grammar"],
+     "front": "How do you record the SMB <b>null session</b> (empty username)?",
+     "back": "<code>--null</code> (the empty-string principal).",
+     "extra": "e.g. <code>cm works --null --at DC01 --proto smb</code>. Different from the literal username <code>anonymous</code>."},
+
+    {"type": "basic", "tags": ["grammar"],
+     "front": "How do you force a realm explicitly, overriding the token?",
+     "back": "<code>--realm domain:FQDN</code> | <code>--realm host:NAME</code> | <code>--realm service:HOST:PORT</code>.",
+     "extra": "Use it when the token form is ambiguous or you want to be explicit."},
+
+    {"type": "basic", "tags": ["grammar", "concepts"],
+     "front": "You ran <code>cm cred stephanie@10.0.0.9 --pass X</code> and the echo says <code>+ user stephanie@10.0.0.9</code>. Is the username <code>stephanie@10.0.0.9</code>?",
+     "back": "No. The username is <b>stephanie</b>; <code>@10.0.0.9</code> is her <b>realm</b> (a local account on that host). The echo prints the <i>label</i>, which for a host account is <code>username@host</code>.",
+     "extra": "<code>cm export users</code> prints the bare <code>stephanie</code>."},
+
+    {"type": "basic", "tags": ["grammar", "concepts"],
+     "front": "A Responder capture shows <code>MARKETINGWK01\\sam</code>. Is that a domain account?",
+     "back": "Usually <b>no</b> — if the prefix is the <i>computer name</i> it's a <b>local</b> account. File it as <code>sam@&lt;host&gt;</code>, not <code>MARKETINGWK01\\sam</code>.",
+     "extra": "Tell-tale: your scan shows <code>NetBIOS_Domain_Name == NetBIOS_Computer_Name</code>. The <code>\\</code> form would wrongly create a domain."},
+
+    {"type": "basic", "tags": ["macros"],
+     "front": "What does <code>cm cred</code> mean, and what does it need?",
+     "back": "\"I <b>have</b> this credential.\" It upserts identity + secret + link (and an optional target). It <b>needs a secret</b> flag; for a bare identity use <code>cm add user</code>.",
+     "extra": "<pre>cm cred 'CORP\\jsmith' --nt 00112233... --src responder</pre>"},
+
+    {"type": "basic", "tags": ["macros"],
+     "front": "<code>cm works</code> vs <code>cm fail</code> — what does each record?",
+     "back": "<code>works</code> = a confirmed login &rarr; <code>status=valid</code> (and links ownership). <code>fail</code> = a disproven login &rarr; <code>status=invalid</code> (and <b>no</b> ownership link).",
+     "extra": "Both need a target (<code>--at</code>). <code>works</code> without <code>--at</code> is a clean error."},
+
+    {"type": "basic", "tags": ["macros", "concepts"],
+     "front": "Why is <code>cm fail</code> \"lockout-safe\"?",
+     "back": "It records an <code>invalid</code> access but <b>never links the password as owned</b> — so the disproven pair is excluded from <code>export pairs</code> and you won't re-spray a known-bad credential.",
+     "extra": "Recording misses is a feature: it stops you from re-trying them into a lockout."},
+
+    {"type": "basic", "tags": ["macros"],
+     "front": "What does <code>cm cracked</code> do, and what does it NOT do?",
+     "back": "Records that a hash resolved to a plaintext: links the plaintext and <b>propagates it to every owner of that hash</b>. It does <b>not</b> create an access.",
+     "extra": "<pre>cm cracked '#3' --pass Autumn2024!</pre>"},
+
+    {"type": "basic", "tags": ["macros", "workflow"],
+     "front": "How do you bulk-import cracked results from a hashcat/John potfile?",
+     "back": "<code>cm cracked --from &lt;potfile&gt;</code> (or <code>--stdin</code>).",
+     "extra": "Matches by <b>hash value</b> (robust to the colons in Kerberos/NetNTLM hashes), case-insensitive on the hash, idempotent, and it <b>prints any cracked hash it can't find</b> in the DB."},
+
+    {"type": "basic", "tags": ["macros", "concepts"],
+     "front": "What does <code>cm reset</code> do and when do you use it?",
+     "back": "You <b>changed a target's password</b> during the test: it <b>supersedes</b> the account's existing secrets and adds yours with origin <code>introduced</code>.",
+     "extra": "e.g. after a GenericAll ForceChangePassword. Introduced creds are things you must revert — see <code>export pairs --introduced</code>."},
+
+    {"type": "cloze", "tags": ["flat"],
+     "text": "Flat <code>cred</code> form: <code>cm cred {{c1::user:}}jsmith {{c2::pass:}}Summer2024 {{c3::realm:}}CORP</code> — order-free key:value, like Metasploit <code>creds add</code>.",
+     "extra": "Equivalent to <code>cm cred 'CORP\\jsmith' --pass Summer2024</code>."},
+
+    {"type": "basic", "tags": ["flat"],
+     "front": "How are the flat <code>cred</code> keys related to the normal flags?",
+     "back": "Each flat key is the matching <code>--flag</code> <b>without the dashes</b>: <code>pass:</code>=<code>--pass</code>, <code>nt:</code>=<code>--nt</code>, <code>hash:</code>, <code>at:</code>, <code>proto:</code>, <code>priv:</code>, <code>status:</code>, <code>src:</code> &hellip;",
+     "extra": "Plus <code>realm:</code> / <code>host:</code> / <code>service:</code> as the realm shortcut — give at most one."},
+
+    {"type": "basic", "tags": ["flat", "concepts"],
+     "front": "Does flat <code>user:</code>/<code>pass:</code> syntax work on <code>add user</code>, <code>works</code>, <code>merge</code>?",
+     "back": "<b>No — flat is <code>cred</code>-only.</b> Everywhere else you write the identity directly (<code>NAME</code>, <code>NAME@HOST</code>, <code>DOMAIN\\NAME</code>); cm rejects a stray <code>user:</code> there.",
+     "extra": "Otherwise <code>cm add user user:bob</code> would bake <code>user:</code> into the username. cm gives a teaching error instead."},
+
+    {"type": "basic", "tags": ["flat"],
+     "front": "In flat cred, a value contains a colon (e.g. a password <code>a:b</code> or <code>hash:kerberos_tgs:$krb5tgs$...</code>). Does it break?",
+     "back": "No — only the <b>first</b> <code>:</code> splits key from value, so colons in the value are preserved.",
+     "extra": "<code>pass:http://a:b</code> stores the password <code>http://a:b</code>."},
+
+    {"type": "basic", "tags": ["aliases"],
+     "front": "A box is referenced by its IP in one tool and its hostname in another. Does cm make two hosts?",
+     "back": "No — a host can carry <b>alias names</b> (IP + DNS + NetBIOS). Any reference resolves to the one host.",
+     "extra": "<code>cm ls</code> shows it as <code>canonical  (aka other-name)</code>."},
+
+    {"type": "basic", "tags": ["aliases"],
+     "front": "How do you declare that an IP and a hostname are the same box?",
+     "back": "<code>cm add host NAME --alias OTHER</code> (repeatable).",
+     "extra": "<pre>cm add host night-city-ws --alias 10.10.10.20</pre>Now <code>sam@10.10.10.20</code> == <code>sam@night-city-ws</code>."},
+
+    {"type": "basic", "tags": ["aliases", "importers"],
+     "front": "Which importer unifies IP and hostname for you automatically?",
+     "back": "<code>cm import nxc</code> — every nxc line pairs the IP and HOSTNAME, so it registers the alias and the split never happens.",
+     "extra": "This is why SAM-by-hostname + nxc-by-IP no longer create two hosts."},
+
+    {"type": "basic", "tags": ["aliases", "atomic"],
+     "front": "What happens if you declare an alias that already names a <i>different</i> host?",
+     "back": "The two are treated as the same box and <b>unified</b> (absorb): the second host's identities / secrets / accesses fold into the first.",
+     "extra": "So <code>--alias</code> doubles as the host-level merge for a split that already happened."},
+
+    {"type": "basic", "tags": ["atomic"],
+     "front": "What are the five <code>cm add</code> subtypes?",
+     "back": "<code>add host</code>, <code>add domain</code>, <code>add service</code>, <code>add user</code>, <code>add secret</code>.",
+     "extra": "The atomic adders, for when you want to create exactly one thing."},
+
+    {"type": "basic", "tags": ["atomic", "model"],
+     "front": "When do you use <code>cm add user</code> vs <code>cm add secret</code>?",
+     "back": "<code>add user</code> = an identity with <b>no secret yet</b> (you know who, not their password). <code>add secret</code> = a <b>loose</b> secret with no owner yet (you have a password, not whose).",
+     "extra": "A loose secret shows under <b>loose secrets</b> in <code>cm ls</code>."},
+
+    {"type": "basic", "tags": ["atomic"],
+     "front": "How do you reference an existing secret (for <code>link</code>, <code>unlock</code>, <code>cracked</code>, <code>export key</code>)?",
+     "back": "By <code>#id</code>, by <code>type:value</code>, or by a unique <b>value-prefix</b>.",
+     "extra": "<pre>cm link 'CORP\\bob' --secret '#1'\ncm cracked 'ntlm:31d6...' --pass ''</pre>"},
+
+    {"type": "basic", "tags": ["atomic", "concepts"],
+     "front": "What does <code>cm supersede</code> do, and how does it show afterwards?",
+     "back": "Marks an identity's secret <b>stale</b> (per-link). It drops out of spray exports but stays visible in <code>cm ls</code> tagged <code>[superseded]</code>.",
+     "extra": "Use when a password you held gets rotated. The history is kept, the live sets stay clean."},
+
+    {"type": "basic", "tags": ["atomic", "concepts"],
+     "front": "<code>cm unlock --pfx '#7' --passphrase X</code> — what relationship does it create?",
+     "back": "A secret&rarr;secret <code>unlocks</code> link: the passphrase unlocks the key/pfx. The passphrase is <b>not</b> a login.",
+     "extra": "The passphrase is owned by no identity, so it appears under <b>loose secrets</b> — correct, it belongs to the key."},
+
+    {"type": "basic", "tags": ["atomic", "concepts"],
+     "front": "What is <code>cm merge</code> for, and what is the argument order?",
+     "back": "Fold one identity into another when the same account is filed under two <b>realms</b> (e.g. domain vs local). <code>cm merge SOURCE DEST</code> — SOURCE is folded in and <b>deleted</b>, DEST kept.",
+     "extra": "Get the order backwards and you delete the one you wanted. DEST must already exist."},
+
+    {"type": "basic", "tags": ["atomic", "aliases", "concepts"],
+     "front": "When do you use <code>merge</code> vs a host <code>--alias</code>?",
+     "back": "<code>--alias</code> unifies two <b>names for one box</b>. <code>merge</code> folds one <b>identity</b> into another (same account, wrong realm). Different problems.",
+     "extra": "Aliases fix host splits; merge fixes realm mistakes like <code>COMPUTER\\user</code> vs <code>user@host</code>."},
+
+    {"type": "basic", "tags": ["atomic", "concepts"],
+     "front": "I added a user as a local account but they're actually a domain account. How do I fix it?",
+     "back": "Create the correct domain identity, then merge the wrong one into it:",
+     "extra": "<pre>cm add user 'corp.local\\stephanie'\ncm merge 'stephanie@10.0.0.9' 'corp.local\\stephanie'</pre>The password, logins and provenance ride along; the local entry is removed."},
+
+    {"type": "basic", "tags": ["concepts"],
+     "front": "<code>origin</code> on an ownership link is one of two values. Which, and what do they mean?",
+     "back": "<code>discovered</code> (you found it in the environment) or <code>introduced</code> (you set/planted it).",
+     "extra": "Only <code>discovered</code> (and cracked) plaintexts go into the <code>export passwords</code> reuse list; <code>introduced</code> ones are tracked for the revert report."},
+
+    {"type": "basic", "tags": ["concepts"],
+     "front": "<code>--src</code> vs <code>--desc</code> — what is the difference?",
+     "back": "<code>--src</code> = provenance (where/how you found it) &rarr; an <b>observation</b> (append-only log). <code>--desc</code> = a label on the <b>identity</b> (what it is), one field.",
+     "extra": "<code>--src</code> stacks up as your sourcing trail; <code>--desc</code> is overwritten. <code>add secret</code> has <code>--src</code> but no <code>--desc</code>."},
+
+    {"type": "basic", "tags": ["concepts"],
+     "front": "A shared NT hash rotates for one of its owners. What does <code>superseded</code> being per-link mean here?",
+     "back": "Only <b>that owner's</b> link goes stale; the hash stays live for the other owners and remains a crack target.",
+     "extra": "Supersession is on the identity&harr;secret link, not on the secret itself."},
+
+    {"type": "basic", "tags": ["importers"],
+     "front": "<code>cm import passwd --host H &lt;file&gt;</code> — what does it keep, and how is it robust?",
+     "back": "Linux <code>/etc/passwd</code> login-shell users only (rows whose shell is a nologin shell are dropped). The shell is read from the <b>last</b> field, so a stray colon in GECOS can't shift it.",
+     "extra": "Filed as host-local accounts under <code>--host</code>."},
+
+    {"type": "basic", "tags": ["importers"],
+     "front": "<code>cm import shadow --host H &lt;file&gt;</code> — what does it attach?",
+     "back": "Attaches <code>$id$...</code> crypt hashes to the host users (<code>$6$</code>&rarr;sha512crypt, <code>$y$</code>&rarr;yescrypt, &hellip;). Rows with <code>*</code>/<code>!</code>/empty are skipped.",
+     "extra": "Pairs with <code>passwd</code>: import users, then attach their hashes."},
+
+    {"type": "basic", "tags": ["importers"],
+     "front": "What does <code>cm import ldapdomaindump --domain D &lt;json&gt;</code> create?",
+     "back": "<b>Identities only</b> (no secrets) under the domain — from <code>domain_users.json</code>.",
+     "extra": "The one JSON-based importer. Gives you the user list to spray/roast against before you have any creds."},
+
+    {"type": "basic", "tags": ["importers"],
+     "front": "Which importer reads a <code>name:rid:lm:nt:::</code> dump, and how do you say local vs domain?",
+     "back": "<code>cm import pwdump</code> (aliases <code>samdump</code>, <code>secretsdump</code>). <code>--host</code> &rarr; local SAM accounts; <code>--domain</code> &rarr; NTDS domain accounts.",
+     "extra": "Strips any <code>DOMAIN\\</code> prefix; keeps rows with a 32-hex NT; lowercases the hash. Feed it the whole tool log — noise is ignored."},
+
+    {"type": "basic", "tags": ["importers"],
+     "front": "What does <code>cm import nxc &lt;file&gt;</code> parse out of NetExec/CME console output?",
+     "back": "Only <code>[+]</code> successes. Columns <code>PROTO IP PORT HOSTNAME</code>; <code>(Pwn3d!)</code> &rarr; admin + valid; a <code>DOMAIN==HOSTNAME</code> prefix &rarr; local account.",
+     "extra": "Uses the real port column (not the proto default) and registers the hostname&harr;IP alias."},
+
+    {"type": "basic", "tags": ["importers", "workflow"],
+     "front": "Which importers ingest roast hashes, and where do they get the account + realm?",
+     "back": "<code>cm import kerberoast</code> ($krb5tgs$) and <code>cm import asrep</code> (alias <code>asreproast</code>, $krb5asrep$). They read the account and realm <b>from the hash string</b> (regex); <code>--domain</code> optional.",
+     "extra": "<pre>cm import kerberoast roast.hashes\ncm export hashes --type kerberos_tgs > tgs\n# hashcat -m 13100 ...\ncm cracked --from hashcat.potfile</pre>"},
+
+    {"type": "basic", "tags": ["importers"],
+     "front": "You forget an importer's exact format. How does cm tell you?",
+     "back": "Run the importer with <b>no file</b> — it prints a format card (expected columns + an example) instead of parsing.",
+     "extra": "<code>cm import samdump</code> &rarr; shows the <code>name:rid:lm:nt:::</code> format."},
+
+    {"type": "basic", "tags": ["queries"],
+     "front": "What is <code>cm ls</code>?",
+     "back": "The whole-engagement overview: places, then every identity with its secrets and where it logs in, plus <b>loose secrets</b> and a to-crack count.",
+     "extra": "The \"what do I actually have?\" command. Filter with <code>--host</code> / <code>--domain</code> / <code>--valid</code>."},
+
+    {"type": "basic", "tags": ["queries"],
+     "front": "Four forms of <code>cm where</code> — what does each answer?",
+     "back": "<code>--user X</code>: where does this cred work. <code>--host H</code>: who works on this host. <code>--valid</code>: every confirmed login. <code>--admin</code>: where you <b>have admin</b>.",
+     "extra": "<code>--valid</code> is the lateral-movement view; <code>--admin</code> narrows it to elevated wins."},
+
+    {"type": "basic", "tags": ["queries", "concepts"],
+     "front": "What exactly does <code>cm where --admin</code> show?",
+     "back": "Confirmed logins (<code>status=valid</code>) whose privilege is <b>elevated</b>: <code>local_admin</code>, <code>domain_admin</code>, or <code>root</code>. Admin implies valid.",
+     "extra": "\"Where do I have admin right now?\" — the question that drives the next pivot."},
+
+    {"type": "basic", "tags": ["queries"],
+     "front": "What does <code>cm hashes --type T</code> print, and where do the crack hints go?",
+     "back": "The stored hashes of type T to <b>stdout</b>; the <code>hashcat -m</code> / <code>john --format</code> hint to <b>stderr</b>.",
+     "extra": "Stderr split keeps <code>cm hashes --type ntlm &gt; f</code> pipe-clean while you still see the command."},
+
+    {"type": "basic", "tags": ["queries"],
+     "front": "What does <code>cm todo-crack</code> list?",
+     "back": "Crackable hashes that are <b>not yet cracked</b> and still <b>live</b> (ownerless, or owned by a non-superseded link).",
+     "extra": "Prints each with the exact crack command. Your offline to-do list."},
+
+    {"type": "basic", "tags": ["queries"],
+     "front": "<code>cm show user X</code> vs <code>cm show secret REF</code> — what do they give?",
+     "back": "Full detail for one entity: an identity's secrets / accesses / provenance, or a secret's value / owners / crack-links.",
+     "extra": "<code>cm users</code> lists identities; <code>cm stats</code> gives counts."},
+
+    {"type": "basic", "tags": ["exports"],
+     "front": "What does <code>cm export passwords</code> emit — and what does it deliberately exclude?",
+     "back": "A reuse wordlist of plaintexts <b>actually found</b>: owned-<code>discovered</code> OR cracked. Excludes tester-<code>introduced</code> creds, key passphrases and failed-guess orphans.",
+     "extra": "<code>--all</code> dumps every plaintext regardless. A <b>loose</b> secret is not included until it's linked to an owner."},
+
+    {"type": "basic", "tags": ["exports", "workflow"],
+     "front": "How do you get a pass-the-hash spray list?",
+     "back": "<code>cm export pairs --type ntlm</code> &rarr; <code>user:nthash</code> lines (superseded links excluded).",
+     "extra": "<pre>cm export pairs --type ntlm | sed 's/:/ /' | \\\n  while read u h; do nxc smb T -u \"$u\" -H \"$h\"; done</pre>"},
+
+    {"type": "basic", "tags": ["exports", "concepts"],
+     "front": "What does <code>cm export pairs --introduced</code> give you, and why is it report-useful?",
+     "back": "Only the credentials <b>you planted</b> (origin=introduced) — the <b>revert list</b> for the client.",
+     "extra": "e.g. the password you set via a ForceChangePassword. Exactly what remediation needs."},
+
+    {"type": "basic", "tags": ["exports"],
+     "front": "How do you write a stored key / pfx / ticket blob back out to a file?",
+     "back": "<code>cm export key '#id' &gt; outfile</code>.",
+     "extra": "Blobs (ssh key, pfx, kerberos ticket) are stored base64 in the DB; this reconstitutes the original bytes."},
+
+    {"type": "basic", "tags": ["secrets"],
+     "front": "Which secret types are <b>blobs</b> (stored base64, not crackable)?",
+     "back": "<code>ssh_private_key</code>, <code>certificate_pfx</code>, <code>kerberos_ticket</code>.",
+     "extra": "Everything else (ntlm, netntlmv2, kerberos_tgs, *crypt, ...) is a crackable hash or a plaintext."},
+
+    {"type": "cloze", "tags": ["secrets"],
+     "text": "Crack hint — <code>ntlm</code> &rarr; <code>hashcat -m {{c1::1000}}</code>; <code>netntlmv2</code> &rarr; <code>-m {{c2::5600}}</code>.",
+     "extra": "cm prints these for you on <code>hashes</code> / <code>todo-crack</code> / <code>export hashes</code> (to stderr)."},
+
+    {"type": "cloze", "tags": ["secrets"],
+     "text": "Crack hint — <code>kerberos_tgs</code> (Kerberoast) &rarr; <code>hashcat -m {{c1::13100}}</code>; <code>kerberos_asrep</code> (AS-REP) &rarr; <code>-m {{c2::18200}}</code>.",
+     "extra": "TGS = GetUserSPNs; AS-REP = GetNPUsers."},
+
+    {"type": "cloze", "tags": ["secrets"],
+     "text": "Crack hint — <code>dcc2</code> (domain cached) &rarr; <code>hashcat -m {{c1::2100}}</code>; <code>sha512crypt</code> (<code>$6$</code>) &rarr; <code>-m {{c2::1800}}</code>.",
+     "extra": "cm maps each type to its hashcat mode and John format."},
+
+    {"type": "basic", "tags": ["config"],
+     "front": "How do you silence the teaching echoes, and disable colour?",
+     "back": "<code>-q</code> / <code>--quiet</code> suppresses the echoes; <code>NO_COLOR=1</code> disables colour.",
+     "extra": "<code>-q</code> is a global flag — it goes <b>before</b> the subcommand: <code>cm -q cred ...</code>."},
+
+    {"type": "basic", "tags": ["config"],
+     "front": "A command threw a short <code>error: ...</code>. How do you see the full traceback?",
+     "back": "Set <code>CM_DEBUG=1</code> and re-run.",
+     "extra": "By default cm turns any stray library error into a clean one-line message so a field tool never spews a traceback."},
+
+    {"type": "basic", "tags": ["config"],
+     "front": "You type <code>cm</code>, <code>cm import</code>, or <code>cm add</code> with nothing after it. What happens?",
+     "back": "It prints that group's <b>help</b> (the list of subcommands) — not an argparse error.",
+     "extra": "So you can explore the command surface without memorising it."},
+
+    {"type": "basic", "tags": ["config", "model"],
+     "front": "What are cm's runtime dependencies, and how do you deploy it?",
+     "back": "<b>None beyond Python 3 stdlib.</b> It's a single file — <code>scp</code> it onto any box, <code>chmod +x cm</code>, run.",
+     "extra": "Runs on a stock Kali. Nothing to <code>pip install</code>."},
+
+    {"type": "basic", "tags": ["workflow"],
+     "front": "The offline-cracking round-trip in cm — three commands?",
+     "back": "<pre>cm export hashes --type ntlm > ntlm.txt   # tells you -m 1000\nhashcat -m 1000 ntlm.txt rockyou.txt\ncm cracked --from ~/.local/share/hashcat/hashcat.potfile</pre>",
+     "extra": "Export (hint on stderr) &rarr; crack &rarr; feed the potfile back; plaintexts propagate to every owner."},
+
+    {"type": "basic", "tags": ["workflow"],
+     "front": "The online password-spray / reuse workflow in cm?",
+     "back": "<pre>cm export users     > users.txt\ncm export passwords > pass.txt\nnxc smb 10.0.0.0/24 -u users.txt -p pass.txt --continue-on-success</pre>",
+     "extra": "<code>export passwords</code> is already a reuse wordlist of passwords seen in the env, so spraying it hunts reuse without noise."},
+
+    {"type": "basic", "tags": ["workflow", "concepts"],
+     "front": "Record a default password IT set for a host, user unknown. How?",
+     "back": "A <b>loose</b> secret with the context in <code>--src</code>:",
+     "extra": "<pre>cm add secret --pass 'Welcome2024!' \\\n  --src 'IT default for users on WINHOST01 (UNCONFIRMED)'</pre>Shows under loose secrets; once it works for someone, <code>cm works user@host --secret '#1'</code> links it."},
+
+    {"type": "basic", "tags": ["workflow"],
+     "front": "You have a bind shell as <code>dave</code> on a host but don't know his password. What do you record?",
+     "back": "An identity with no secret:",
+     "extra": "<pre>cm add user dave@192.168.214.220 --desc 'bind shell; password unknown'</pre>Record the principal now; attach a secret later when you crack/find it."},
+
+    {"type": "basic", "tags": ["workflow", "concepts"],
+     "front": "What does \"untested\" mean in cm, and how do you set it?",
+     "back": "There's nothing to set — <b>untested = you haven't run <code>works</code>/<code>fail</code> yet</b>. Recording a cred creates no access.",
+     "extra": "A status only appears once you point a credential at a target with <code>--at</code> (defaults to <code>untested</code>) and then confirm with <code>works</code>."},
+
+    {"type": "basic", "tags": ["workflow", "concepts"],
+     "front": "After a DCSync, where does <code>krbtgt</code> live in cm, and is it special?",
+     "back": "It's just another identity (<code>DOMAIN\\krbtgt</code>) owning an <code>ntlm</code> secret — nothing special. Import the NTDS dump and it's there.",
+     "extra": "<code>cm export pairs --type ntlm</code> includes it, ready for a golden-ticket tool."},
+
+    {"type": "basic", "tags": ["workflow"],
+     "front": "Two commands that together plan your next move after a compromise?",
+     "back": "<code>cm where --valid</code> (every foothold) then <code>cm where --admin</code> (where you're already admin).",
+     "extra": "Valid shows reach; admin shows the boxes you own outright."}
+
+  ]
+}
